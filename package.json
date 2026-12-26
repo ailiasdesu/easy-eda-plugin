@@ -1,15 +1,16 @@
 {
-  "name": "easyeda-bridge-codex-plugin",
-  "version": "1.1.1",
+  "name": "easy-eda-plugin",
+  "version": "2.0.1",
   "private": true,
-  "description": "Codex plugin bridging EasyEDA Pro (嘉立创EDA专业版) via the official Run API Gateway",
+  "description": "Native EasyEDA Pro tools for Codex",
   "type": "module",
   "scripts": {
     "check": "node scripts/check.mjs",
-    "bridge": "node scripts/bridge-server.mjs"
+    "test": "node --test test/*.test.mjs",
+    "audit": "node scripts/audit.mjs"
   },
-  "dependencies": {
-    "ws": "^8.21.3"
-  },
-  "license": "MIT"
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.17.0"
+  }
 }

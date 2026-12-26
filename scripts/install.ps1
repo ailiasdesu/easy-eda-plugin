@@ -1,86 +1,72 @@
-<#
-  install.ps1 — 克隆后的一次性安装脚本
-
-  作用：
-    1. 定位本机 node.exe，把 .mcp.json 的 command/args 改写为绝对路径
-       （Codex 启动 MCP 服务器时不会展开相对路径，必须绝对）
-    2. 可选：把插件登记到 Codex 个人 marketplace 并安装
-
-  用法：
-    powershell -ExecutionPolicy Bypass -File scripts\install.ps1
-    powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Register   # 顺带登记 marketplace + 安装插件
-#>
+# Run inside a stable plugin directory. Only -Register installs into Codex.
+[CmdletBinding()]
 param(
-  [string]$PluginDir = (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)),
+  [string]$PluginDir,
   [switch]$Register,
   [string]$MarketplaceName = 'local-plugins'
 )
 
 $ErrorActionPreference = 'Stop'
-$PluginDir = (Resolve-Path $PluginDir).Path
+if (!$PluginDir) { $PluginDir = Split-Path -Parent $PSScriptRoot }
+$PluginDir = (Resolve-Path -LiteralPath $PluginDir).Path
 $server = Join-Path $PluginDir 'scripts\easyeda-bridge-mcp.mjs'
-if (-not (Test-Path $server)) { throw "找不到 $server，请在插件根目录运行本脚本。" }
+if (!(Test-Path -LiteralPath $server -PathType Leaf)) { throw "Missing $server" }
+$node = (Get-Command node.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+& $node -e "const [a,b]=process.versions.node.split('.').map(Number);if(a<20||(a===20&&b<17))process.exit(1)"
+if ($LASTEXITCODE -ne 0) { throw 'Install Node.js 20.17 or newer.' }
 
-# 1) 定位 node
-$node = (Get-Command node -ErrorAction SilentlyContinue).Source
-if (-not $node) {
-  foreach ($p in @('C:\Program Files\nodejs\node.exe', 'C:\Program Files (x86)\nodejs\node.exe')) {
-    if (Test-Path $p) { $node = $p; break }
-  }
+function Write-PluginJson([string]$File, $Data) {
+  $json = $Data | ConvertTo-Json -Depth 90
+  [IO.File]::WriteAllText($File, $json + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
 }
-if (-not $node) { throw '未找到 node.exe，请先安装 Node.js 18+ 并加入 PATH。' }
-Write-Host "node: $node"
+function Set-PluginField($Object, [string]$Name, $Value) {
+  $Object | Add-Member -NotePropertyName $Name -NotePropertyValue $Value -Force
+}
 
-# 2) 写 .mcp.json（绝对路径；缺文件时先从 .mcp.json.example 复制一份再覆盖）
 $mcp = Join-Path $PluginDir '.mcp.json'
-$example = Join-Path $PluginDir '.mcp.json.example'
-if (-not (Test-Path $mcp)) {
-  if (Test-Path $example) { Copy-Item $example $mcp }
-  else { '{}' | Set-Content -Path $mcp -Encoding UTF8 }
-}
-$json = [ordered]@{
-  mcpServers = [ordered]@{
-    easyeda_bridge = [ordered]@{
-      command = $node
-      args    = @($server)
-    }
-  }
-}
-$json | ConvertTo-Json -Depth 6 | Set-Content -Path $mcp -Encoding UTF8
-Write-Host "已写入 $mcp"
+$config = if (Test-Path -LiteralPath $mcp) {
+  Get-Content -LiteralPath $mcp -Raw -Encoding UTF8 | ConvertFrom-Json
+} else { [pscustomobject]@{} }
+if (!$config.mcpServers) { Set-PluginField $config 'mcpServers' ([pscustomobject]@{}) }
+if (!$config.mcpServers.easyeda_bridge) { Set-PluginField $config.mcpServers 'easyeda_bridge' ([pscustomobject]@{}) }
+$bridge = $config.mcpServers.easyeda_bridge
+Set-PluginField $bridge 'command' $node
+Set-PluginField $bridge 'args' @($server)
+Write-PluginJson $mcp $config
+Write-Host "Configured $mcp"
 
-# 3) 可选：登记 marketplace + 安装
 if ($Register) {
-  $home2 = $env:USERPROFILE
-  $mk = Join-Path $home2 '.agents\plugins\marketplace.json'
-  $parent = Split-Path -Parent $PluginDir
-  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $mk) | Out-Null
-
-  if (Test-Path $mk) { $payload = Get-Content $mk -Raw | ConvertFrom-Json } else {
-    $payload = [pscustomobject]@{ name = $MarketplaceName; interface = [pscustomobject]@{ displayName = 'Local Plugins' }; plugins = @() }
+  $base = [IO.Path]::GetFullPath($env:USERPROFILE).TrimEnd('\') + '\'
+  if (!$PluginDir.StartsWith($base, [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'For the personal marketplace, extract under %USERPROFILE%\plugins\easyeda-bridge and run -Register there.'
   }
-  if (-not $payload.plugins) { $payload | Add-Member -NotePropertyName plugins -NotePropertyValue @() -Force }
-
-  $entry = [pscustomobject]@{
-    name   = 'easyeda-bridge'
-    source = [pscustomobject]@{ source = 'local'; path = './plugins/easyeda-bridge' }
-    policy = [pscustomobject]@{ installation = 'AVAILABLE'; authentication = 'ON_INSTALL' }
-    category = 'Developer Tools'
+  $relative = './' + $PluginDir.Substring($base.Length).Replace('\','/')
+  $market = Join-Path $base '.agents\plugins\marketplace.json'
+  $catalog = if (Test-Path -LiteralPath $market) {
+    Get-Content -LiteralPath $market -Raw -Encoding UTF8 | ConvertFrom-Json
+  } else {
+    [pscustomobject]@{ name = $MarketplaceName; interface = [pscustomobject]@{ displayName = 'Local Plugins' }; plugins = @() }
   }
-  $existing = @($payload.plugins | Where-Object { $_.name -ne 'easyeda-bridge' })
-  $payload.plugins = @($existing + $entry)
-  $payload | ConvertTo-Json -Depth 8 | Set-Content -Path $mk -Encoding UTF8
-  Write-Host "已更新 marketplace: $mk"
-
-  $expected = Join-Path $home2 'plugins\easyeda-bridge'
-  if ($PluginDir -ne $expected) {
-    Write-Warning "插件不在 $expected，marketplace 条目默认指向该位置；请把插件移到那里，或手动修改 marketplace.json 的 path。"
+  if ($catalog.name -ne $MarketplaceName) { throw "Existing marketplace is $($catalog.name). Specify -MarketplaceName." }
+  $entry = @($catalog.plugins | Where-Object { $_.name -eq 'easyeda-bridge' })
+  if ($entry.Count -gt 1) { throw 'Duplicate easyeda-bridge entries in marketplace.' }
+  if ($entry.Count) {
+    if ($entry[0].source.source -ne 'local') { throw 'The existing entry is not a local plugin.' }
+    if ($entry[0].source.path -ne $relative) {
+      $entry[0].source.path = $relative
+      Write-PluginJson $market $catalog
+    }
+  } else {
+    $newEntry = [pscustomobject]@{
+      name = 'easyeda-bridge'; source = [pscustomobject]@{ source = 'local'; path = $relative }
+      policy = [pscustomobject]@{ installation = 'AVAILABLE'; authentication = 'ON_INSTALL' }
+      category = 'Developer Tools'
+    }
+    Set-PluginField $catalog 'plugins' (@($catalog.plugins | Where-Object { $_ }) + $newEntry)
+    [IO.Directory]::CreateDirectory((Split-Path -Parent $market)) | Out-Null
+    Write-PluginJson $market $catalog
   }
-  Write-Host '接着执行： codex plugin add easyeda-bridge@' + $MarketplaceName
+  & codex plugin add "easyeda-bridge@$MarketplaceName" --json
+  if ($LASTEXITCODE -ne 0) { throw 'Codex plugin installation failed.' }
 }
-
-Write-Host ''
-Write-Host '完成。下一步：'
-Write-Host '  1. 确认 EasyEDA 专业版已启用官方扩展 Run API Gateway 并勾选“允许外部交互”'
-Write-Host '  2. 重启 Codex，插件会带来 4 个 MCP 工具与 easyeda-api 技能'
-Write-Host '  3. 体检： node scripts/check.mjs'
+Write-Host "Verify with node `"$(Join-Path $PluginDir 'scripts\check.mjs')`""

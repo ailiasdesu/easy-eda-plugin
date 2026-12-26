@@ -1,115 +1,67 @@
-# easyeda-bridge — Codex 插件
+# easy eda plugin
 
-[**中文**](./README.md) · [English](./README.en.md)
+[English](README.en.md) · [嘉立创 EDA 官方命令行指南](https://prodocs.lceda.cn/cn/api/guide/cli.html)
 
-把 **嘉立创EDA 专业版 (EasyEDA Pro)** 接进 Codex 的完整链路插件：官方 Run API Gateway 扩展 + Bridge Server + MCP stdio 工具 + 官方 API 参考。
+Codex 直接连接桌面专业版内置的 MCP。无需安装网关扩展、开放 HTTP 端口或运行 npm install。需要嘉立创 EDA 专业版 4.1.70 以上和 Node.js 20.17 以上。Windows 实测 4.1.140。
 
-> 非官方社区打包，与 JLCEDA / EasyEDA 无隶属关系；署名与许可见 [NOTICE.md](./NOTICE.md)。
+## 安装
 
-## 安装（从 GitHub）
-
-```powershell
-# 1. 克隆到本机插件目录（Codex 个人 marketplace 默认指向 ~/plugins/<name>）
-git clone https://github.com/<you>/easyeda-bridge-codex-plugin.git $env:USERPROFILE\plugins\easyeda-bridge
-
-# 2. 一次性安装：把 .mcp.json 改写为绝对路径（可选 -Register 顺带登记 marketplace 并安装）
-powershell -ExecutionPolicy Bypass -File $env:USERPROFILE\plugins\easyeda-bridge\scripts\install.ps1 -Register
-
-# 3. 若用了 -Register，按提示执行：
-codex plugin add easyeda-bridge@local-plugins
-
-# 4. 体检
-node $env:USERPROFILE\plugins\easyeda-bridge\scripts\check.mjs
-```
-
-前置条件：**Node.js 18+**（本插件在 Node 24 上开发验证）、**嘉立创EDA 专业版**，并在 EDA 的扩展管理器里安装官方扩展 **Run API Gateway** 且勾选 **允许外部交互**。
-
-> 为什么需要 install.ps1：MCP 客户端的 `command`/`args` 不会展开相对路径，必须写成克隆后的绝对路径；脚本会定位本机 node.exe 并重写 `.mcp.json`。
-
-## 架构
-
-```
-Codex ──MCP stdio──▶ easyeda-bridge-mcp.mjs ──HTTP/WS──▶ Bridge Server :49620-49629 ──WS──▶ EasyEDA 扩展
-        (4 个工具)                              (内置)                        (Run API Gateway)
-```
-
-## 组件
-
-| 组件 | 路径 | 说明 |
-|---|---|---|
-| MCP 适配层 | `scripts/easyeda-bridge-mcp.mjs` | MCP **stdio** 服务，暴露 4 个工具；零依赖；Bridge 不在时自动后台拉起（`EASYEDA_BRIDGE_NO_AUTOSTART=1` 可关） |
-| Bridge Server | `scripts/bridge-server.mjs` | 官方桥（HTTP/WS，端口 49620-49629，握手标识 `easyeda-bridge`） |
-| 安装脚本 | `scripts/install.ps1` | 改写绝对路径（`-Register` 顺带登记 marketplace + 安装） |
-| 启动脚本 | `scripts/start-bridge.ps1` | `-Stop` / `-Restart` 管理 Bridge 进程 |
-| 体检脚本 | `scripts/check.mjs` | 三态体检：PASS / PARTIAL / FAIL（退出码 0/1/2） |
-| API 技能 | `skills/easyeda-api/` | 官方 API 参考：130 类 / 62 枚举 / 70 接口 + 文档源格式规范（450 篇） |
-| 运行时依赖 | `node_modules/ws` | `bridge-server.mjs` 需要；已随仓库提交以便开箱即用 |
-
-## 快速开始
-
-1. **EDA 侧**：扩展管理器确认 **Run API Gateway** 已启用，并勾选 **允许外部交互**（不开则扩展的 WebSocket 注册会抛异常）。
-2. **Codex 侧**：重启 Codex，插件自动带来 4 个 MCP 工具与 `easyeda-api` 技能。
-3. 若 EDA 尚未连上，点顶部菜单 **API Gateway → Reconnect**（扩展最多重试 5 次后停止扫描）。
-
-## MCP 工具
-
-| 工具 | 用途 |
-|---|---|
-| `easyeda_bridge_status` | 连接状态（端口 / 已连窗口数 / 活动窗口）——排障第一步 |
-| `easyeda_list_windows` | 列出已连接的 EDA 窗口 |
-| `easyeda_select_window` | 切换默认作用窗口（多开时） |
-| `easyeda_execute` | 在 EDA 运行时执行 JS（async 函数体，形参 `eda`，必须 `return`） |
-
-## 实测能力（v1.1.0 验证记录）
-
-工程 Board1 = schematic1 + PCB1，EDA 3.2.149 / 扩展 v1.0.5：
-
-| 域 | 实测结果 |
-|---|---|
-| 原理图 | `openDocument(pageUuid)` → 页信息、`sch_Net` 网络、`sch_Netlist.getNetlist()` 网表对象、`sch_PrimitiveComponent` 元器件与 30 条属性名 |
-| 原理图写入 | `sch_PrimitiveText.create(100,80,'…')` → `get` 读回 → `delete([id])` → 读回 `undefined`（已复原） |
-| PCB | 铜层数 / 260 个图层可枚举、网络表、DRC 规则（6 套）、实时 DRC 状态、画布原点 |
-| PCB 写入 | `pcb_PrimitiveLine.create('',1,7000,7000,7500,7000,10)` → `get` → `delete` → `pcb_Document.save()`；图元计数 0→1→0 |
-| 库 | `lib_LibrariesList.getAllLibrariesList()`、系统库/工程库 UUID、`lib_Device.getByLcscIds()` |
-| 全量扫描 | 220 个零参 getter：135 成功 / 81 需参数或活动文档 / 4 阻塞 / 45 主动跳过 |
-
-## 使用范式（重要）
-
-1. **先探再调**：运行时 API 与文档偶有差异，调用前先 `return Object.keys(eda.dmt_Xxx)` 看真实方法名，再按签名传参；不要零参盲调（多数 getter 需要入参）。
-2. **先开文档**：访问 `sch_*` / `pcb_*` 前必须先打开对应文档，否则报 `Cannot read properties of null (reading 'map')` 或 `指定的主题消息在对应的画布内没有相关订阅`。
-   ```js
-   const p = await eda.dmt_Project.getCurrentProjectInfo();
-   await eda.dmt_EditorControl.openDocument(p.data[0].pcb.uuid);   // 或 .schematic.uuid
-   ```
-3. **写操作要闭环**：create → get 复核 → 必要时 delete 复原 → `save()`。
-
-## 已知限制
-
-| 限制 | 说明 |
-|---|---|
-| `sys_FileSystem` 4 个方法会阻塞 | `getDocumentsPath` / `getLibrariesPaths` / `getProjectsPaths` / `listFilesOfFileSystem` 实测 26s 不返回；调用需短超时或避开。`getEdaPath()` 正常。 |
-| 版本差异 | 文档 130 类 vs 本机运行时 94 模块；5 个模块（`lib_SimulationModel`、`pcb_ImageTool`、`sys_ExternalApi`、`sys_Help`、`sys_Math`）与 28 个方法在 EDA 3.2.149 不存在 |
-| 私有化限定 | `pcb_ManufactureData.getManufactureData` 返回“仅私有化部署版本有效” |
-| 端口独占 | 49620-49629 为官方约定共享区间，不要同时启用其它占用该区间的 MCP（如第三方 `easyeda-mcp-pro`） |
-| 绝对路径 | `.mcp.json` 内为本机绝对路径，移动目录后重新运行 `scripts/install.ps1` |
-| 平台 | 安装脚本为 PowerShell（Windows）；macOS/Linux 请手动把 `.mcp.json` 的 command/args 改为绝对路径 |
-
-## 排障
+首次安装时，在 PowerShell 中执行以下命令。插件 ID 保留为 `easyeda-bridge`，已有安装可继续使用原配置。
 
 ```powershell
-cd $env:USERPROFILE\plugins\easyeda-bridge
-node scripts\check.mjs                            # 链路三态
-powershell -File scripts\start-bridge.ps1           # 手动拉起 Bridge
-powershell -File scripts\start-bridge.ps1 -Stop     # 停掉所有 Bridge
-Get-Content $env:TEMP\easyeda-bridge.err.log        # Bridge 错误日志
+git clone https://github.com/ailiasdesu/easy-eda-plugin.git "$env:USERPROFILE\plugins\easyeda-bridge"
+Set-Location -LiteralPath "$env:USERPROFILE\plugins\easyeda-bridge"
+.\scripts\install.ps1 -Register
+node scripts/check.mjs
 ```
 
-## 维护
+升级时，在原插件目录执行 `git pull --ff-only` 和 `.\scripts\install.ps1 -Register`，再让 Codex 重新加载插件。
 
-- 修改插件源目录后，Codex 运行的是缓存副本，需要重新安装：
-  `codex plugin add easyeda-bridge@local-plugins`（**版本号变化会生成新缓存目录**，稳妥做法是先升 `plugin.json.version`）。
-- API 文档随插件分发，升级上游可重新克隆 [easyeda/easyeda-api-skill](https://github.com/easyeda/easyeda-api-skill) 覆盖 `skills/easyeda-api/` 与 `scripts/bridge-server.mjs`。
+安装脚本生成本机 `.mcp.json`，保留其他服务和环境变量。`-Register` 登记个人市场并执行 Codex 安装。非默认安装位置可将 `EASYEDA_CLI` 设置为专业版可执行文件的绝对路径。可移植包不含本机配置。
 
-## 许可
+## 六个 MCP 工具
 
-本仓库自行编写的部分：MIT（见 [LICENSE](./LICENSE)）。内置的上游组件与文档署名见 [NOTICE.md](./NOTICE.md)。
+| 工具 | 典型用法 |
+|---|---|
+| `easyeda_session` | 默认列出窗口、版本和运行模式。`action` 可选 `select`、`context`、`open`、`document` |
+| `easyeda_api` | 按 `search` 搜索，按 `className`、`methodName` 查签名。`namespace` 支持 `api`、`runtime`、`format`、`external`。`details:true` 展开索引 |
+| `easyeda_call` | `calls` 按顺序调用，单个文件接口加 `outputPath` 可导出。`expectTrue` 用于返回值必须为 true 的操作 |
+| `easyeda_execute` | 用 `eda` 和 `external` 执行异步函数体，参数用 `__CLI__.args`，结果用 `return` |
+| `easyeda_cli` | 原生命令全量入口。传 `query` 搜索，单传 `path` 查参数，增加 `input` 执行 |
+| `easyeda_validate` | 校验单个源文件或整个工程的 .esch2、.epcb2、.epan2、.ecfg，保留严格校验错误 |
+
+完整使用约定见 [技能](skills/easyeda-api/SKILL.md)。以下为工具参数示例。
+
+```js
+easyeda_session({})
+easyeda_session({ action: "context", windowId })
+easyeda_session({ action: "document", uuid: pageUuid, windowId })
+easyeda_api({ namespace: "runtime", className: "SCH_Drc", windowId })
+easyeda_api({ className: "SCH_Drc", methodName: "check" })
+easyeda_call({ windowId, calls: [
+  { module: "SCH_Drc", method: "check", args: [true, false, false] }
+] })
+easyeda_cli({ path: "mode.query", input: { session: windowId } })
+```
+
+## 运行边界
+
+- 客户端运行模式、权限、当前文档、已安装的扩展决定实际可用能力。面板、仿真和私有化接口以本机运行时为准。切换版本后重新连接。
+- 优先用 `session open` 指定工程文件绝对路径，再用返回的窗口 ID 打开文档。`session select` 只改变当前 MCP 连接。多窗口未选择时不会猜测目标。
+- 批量调用会提前核实方法名，出错停止，已完成操作不会回滚。检查 `results` 与从 0 开始的 `failedAt`。执行超时不表示编辑器停止，先回读，避免重复写入。
+- 已有目标文件会被拒绝。导出后核对文件字节数。客户端可能将多页 SVG 打包成 ZIP，应使用匹配的后缀。
+- `easyeda_validate({ path })` 默认只读。4.1.140 有时省略必填字段。关闭工程后可用 `easyeda_validate({ path, repairMissing: true })` 显式补齐，返回 `repairs` 列出每次改动的文件、行号、字段和值。写入以单个文件为单位，先校验临时文件，替换后再次严格校验。遇到其他错误、错误列表截断或源文件变动时保留该文件。
+- 修复范围限于面板画布的空描述、原理图文字的未设置删除线、PCB 偏好来源 `user` 和第 0 层的 DRC、禁布区、分区显示开关。显示开关继承同层 ALL 配置。已有值、画布尺寸和设计图元不自动改写。部分窗口不提供工程路径，请先确认已关闭工程。
+- 脚本和原生命令具有操作本机编辑器的能力。仅运行可信代码，涉及关闭用户窗口、安装扩展、上传工程或下单时先确认授权。
+
+## 验证
+
+```powershell
+npm test
+node scripts/check.mjs
+node scripts/audit.mjs --full
+```
+
+体检退出码 0 表示链路通过，1 表示缺少就绪窗口或运行时验证不完整，2 表示入口或原生命令失败。多窗口时在脚本名后加窗口 ID。审计只读取命令定义、签名与方法列表，`--full` 会逐项查询全部类型、方法签名和源格式，可能需要数分钟。不会逐个执行业务接口。
+
+[开源许可及署名](NOTICE.md)

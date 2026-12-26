@@ -1,15 +1,7 @@
-# 第三方组件与署名
+# 署名与许可
 
-本仓库是**本地打包的 Codex 插件**，其中包含来自以下上游项目的组件，版权归各自作者所有：
+easy eda plugin 是社区维护的 Codex 插件，按 [MIT](LICENSE) 许可发布。嘉立创 EDA 专业版、客户端内置 MCP 和查询得到的文档由 JLCEDA / EasyEDA 提供，权利归原作者。插件不分发客户端、官方扩展或接口文档副本。
 
-| 组件 | 来源 | 许可 |
-|---|---|---|
-| `scripts/bridge-server.mjs` | [easyeda/easyeda-api-skill](https://github.com/easyeda/easyeda-api-skill) | MIT |
-| `skills/easyeda-api/`（SKILL.md + references/ + format/ + guide/ + user-guide/） | [easyeda/easyeda-api-skill](https://github.com/easyeda/easyeda-api-skill) | MIT |
-| API 文档内容 | JLCEDA / EasyEDA（嘉立创EDA） | 版权归 JLCEDA 所有 |
-| Run API Gateway 扩展（**未随本仓库分发**，需在 EDA 内安装） | [easyeda/eext-run-api-gateway](https://github.com/easyeda/eext-run-api-gateway) | Apache-2.0 |
-| `node_modules/ws` | [websockets/ws](https://github.com/websockets/ws) | MIT |
-
-本仓库自行编写的部分（MCP 适配层 `scripts/easyeda-bridge-mcp.mjs`、`scripts/start-bridge.ps1`、`scripts/check.mjs`、`scripts/install.ps1`、插件 manifest 与文档）以 MIT 许可发布，见 [LICENSE](./LICENSE)。
-
-本插件为**非官方社区打包**，与 JLCEDA / EasyEDA 官方无隶属关系。使用时请遵守上游项目的许可条款。
+- [专业版命令行及 MCP](https://prodocs.lceda.cn/cn/api/guide/cli.html)
+- [客户端操作指南](https://prodocs.lceda.cn/docs/cli-for-ai.md)
+- [官方扩展开发资料](https://github.com/easyeda/easyeda-api-skill)

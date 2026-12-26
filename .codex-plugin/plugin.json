@@ -1,12 +1,12 @@
 {
   "name": "easyeda-bridge",
-  "version": "1.1.1",
-  "description": "EasyEDA (嘉立创EDA) 专业版桥接插件：官方 Run API Gateway 扩展 + Bridge Server + MCP stdio 工具 + 完整 API 参考。",
+  "version": "2.0.1",
+  "description": "通过嘉立创 EDA 专业版原生 MCP 操作工程、查询实时接口、编辑并校验设计。",
   "author": {
-    "name": "本地打包（EasyEDA 官方组件 + 自定义 MCP 适配层）"
+    "name": "easy eda plugin contributors"
   },
-  "homepage": "https://github.com/easyeda/eext-run-api-gateway",
-  "repository": "https://github.com/ailiasdesu/easyeda-bridge-codex-plugin",
+  "homepage": "https://prodocs.lceda.cn/cn/api/guide/cli.html",
+  "repository": "https://github.com/ailiasdesu/easy-eda-plugin",
   "license": "MIT",
   "keywords": [
     "easyeda",
@@ -21,17 +21,17 @@
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {
-    "displayName": "EasyEDA Bridge",
-    "shortDescription": "在 Codex 里直接驱动嘉立创EDA专业版：读原理图/PCB、改设计、跑 DRC、导出制造数据",
-    "longDescription": "把官方 EasyEDA Run API Gateway 全链路打包成插件：内置官方 Bridge Server、MCP stdio 适配层与官方 API 参考（130 类 / 62 枚举 / 70 接口 + 文档源格式规范）。让 Codex 在正在运行的嘉立创EDA专业版里直接执行 API 并取回真实数据——已实测：打开工程后可读原理图网络表/网表对象/元器件属性、PCB 层叠/网络/DRC 规则，并可创建图元、读回校验、删除复原、保存（读写回路全通）。要求 EDA 侧安装并启用官方 Run API Gateway 扩展（勾选“允许外部交互”）；Bridge Server 缺失时由工具自动后台拉起。注意：sys_FileSystem 的 4 个路径查询方法会阻塞不返回，多数 getter 需要先打开对应文档并传参。",
-    "developerName": "EasyEDA 官方组件 + 本地 MCP 适配层",
+    "displayName": "easy eda plugin",
+    "shortDescription": "连接嘉立创 EDA，查询实时 API、编辑设计、运行检查并导出文件",
+    "longDescription": "直连专业版内置 MCP。按路径复用工程，查询当前版本的 API、扩展与格式，批量操作、导出和严格校验。需要 4.1.70+ 桌面版。",
+    "developerName": "easy eda plugin contributors",
     "category": "Developer Tools",
     "capabilities": [
       "Interactive",
       "Read",
       "Write"
     ],
-    "websiteURL": "https://github.com/ailiasdesu/easyeda-bridge-codex-plugin",
+    "websiteURL": "https://github.com/ailiasdesu/easy-eda-plugin",
     "defaultPrompt": [
       "嘉立创EDA，启动！",
       "读一下当前原理图和 PCB 的关键信息",
